@@ -1,13 +1,21 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 
-// Chave de acesso guardada cifrada neste navegador, com uma senha de proteção para exibi-la.
-// crypto.subtle só existe em HTTPS/localhost; o site é acessado por http na rede, então o SHA-256 é feito aqui.
+// Chave de acesso guardada cifrada com a senha do usuário. A chave de cifra é derivada da senha
+// (SHA-256 iterado com sal); sem a senha não há como recuperar a chave. Depois de desbloqueada,
+// a chave fica só na memória desta aba.
+// crypto.subtle só existe em HTTPS/localhost e o site também é acessado por http na rede,
+// então o SHA-256 é implementado aqui.
 
-const SECRET = 'vrag.secret' // chave cifrada
-const LOCK = 'vrag.lock' // sal + hash da senha de proteção
-const DEVICE = 'vrag.device' // segredo deste navegador usado na cifra
-const LEGACY = 'vrag.apiKey' // versão antiga: chave em texto puro
-const SERVER = 'vrag.server' // servidor escolhido (cifrado); ausente = padrão
+const VAULT = 'vrag.vault'
+const ITERATIONS = 60_000
+
+// Formato anterior (cifra com segredo do próprio navegador): migrado no primeiro desbloqueio.
+const OLD_SECRET = 'vrag.secret'
+const OLD_LOCK = 'vrag.lock'
+const OLD_DEVICE = 'vrag.device'
+const OLD_SERVER = 'vrag.server'
+const OLD_PLAIN = 'vrag.apiKey'
+const OLD_KEYS = [OLD_SECRET, OLD_LOCK, OLD_DEVICE, OLD_SERVER, OLD_PLAIN]
 
 const K256 = new Uint32Array([
   0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
@@ -82,7 +90,7 @@ function concat(...parts: Uint8Array[]) {
   return out
 }
 
-// Cifra de fluxo: XOR com SHA-256(segredo ‖ nonce ‖ contador).
+// Cifra de fluxo: XOR com SHA-256(chave ‖ nonce ‖ contador).
 function xorStream(key: Uint8Array, nonce: Uint8Array, data: Uint8Array) {
   const out = new Uint8Array(data.length)
   for (let i = 0; i < data.length; i += 32) {
@@ -92,97 +100,146 @@ function xorStream(key: Uint8Array, nonce: Uint8Array, data: Uint8Array) {
   return out
 }
 
-function deviceKey() {
-  let hex = localStorage.getItem(DEVICE)
-  if (!hex) {
-    hex = toHex(random(32))
-    localStorage.setItem(DEVICE, hex)
-  }
-  return fromHex(hex)
+function hmac(key: Uint8Array, msg: Uint8Array) {
+  const k = new Uint8Array(64)
+  k.set(key.length > 64 ? sha256(key) : key)
+  const pad = (b: number) => k.map((x) => x ^ b)
+  return sha256(concat(pad(0x5c), sha256(concat(pad(0x36), msg))))
 }
 
-function seal(text: string) {
-  const nonce = random(16)
-  return JSON.stringify({ n: toHex(nonce), d: toHex(xorStream(deviceKey(), nonce, te.encode(text))) })
+function equal(a: Uint8Array, b: Uint8Array) {
+  if (a.length !== b.length) return false
+  let diff = 0
+  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i]
+  return diff === 0
 }
 
-function unseal(raw: string) {
-  const { n, d } = JSON.parse(raw) as { n: string; d: string }
-  return td.decode(xorStream(deviceKey(), fromHex(n), fromHex(d)))
+interface Keys {
+  salt: Uint8Array
+  enc: Uint8Array
+  mac: Uint8Array
 }
 
-// Senha nunca é guardada: só o hash com sal, repetido para encarecer tentativas.
-function stretch(password: string, salt: Uint8Array) {
+interface Contents {
+  apiKey: string
+  server: string
+}
+
+function derive(password: string, salt: Uint8Array): Keys {
   let h = sha256(concat(salt, te.encode(password)))
-  for (let i = 0; i < 20000; i++) h = sha256(concat(h, salt))
-  return toHex(h)
+  for (let i = 0; i < ITERATIONS; i++) h = sha256(concat(h, salt))
+  return { salt, enc: sha256(concat(h, te.encode('enc'))), mac: sha256(concat(h, te.encode('mac'))) }
 }
 
-function readServer(): string {
+function seal(keys: Keys, contents: Contents) {
+  const nonce = random(16)
+  const data = xorStream(keys.enc, nonce, te.encode(JSON.stringify(contents)))
+  const mac = hmac(keys.mac, concat(keys.salt, nonce, data))
+  localStorage.setItem(VAULT, JSON.stringify({ v: 2, s: toHex(keys.salt), n: toHex(nonce), d: toHex(data), m: toHex(mac) }))
+}
+
+/** Abre o cofre; null se a senha estiver errada ou os dados tiverem sido alterados. */
+function open(password: string): { keys: Keys; contents: Contents } | null {
   try {
-    const raw = localStorage.getItem(SERVER)
-    return raw ? unseal(raw) : ''
+    const raw = localStorage.getItem(VAULT)
+    if (!raw) return openLegacy(password)
+    const { s, n, d, m } = JSON.parse(raw) as { s: string; n: string; d: string; m: string }
+    const keys = derive(password, fromHex(s))
+    const nonce = fromHex(n)
+    const data = fromHex(d)
+    if (!equal(hmac(keys.mac, concat(keys.salt, nonce, data)), fromHex(m))) return null
+    return { keys, contents: JSON.parse(td.decode(xorStream(keys.enc, nonce, data))) as Contents }
   } catch {
-    return ''
+    return null
   }
 }
 
-function readKey(): string {
-  try {
-    const raw = localStorage.getItem(SECRET)
-    if (raw) return unseal(raw)
-    return JSON.parse(localStorage.getItem(LEGACY) ?? '""') as string
-  } catch {
-    return ''
+function openLegacy(password: string): { keys: Keys; contents: Contents } | null {
+  const lock = localStorage.getItem(OLD_LOCK)
+  const device = localStorage.getItem(OLD_DEVICE)
+  const secret = localStorage.getItem(OLD_SECRET)
+  if (!lock || !device || !secret) return null
+  const { s, h } = JSON.parse(lock) as { s: string; h: string }
+  const salt = fromHex(s)
+  let x = sha256(concat(salt, te.encode(password)))
+  for (let i = 0; i < 20000; i++) x = sha256(concat(x, salt))
+  if (toHex(x) !== h) return null
+  const unseal = (raw: string | null) => {
+    if (!raw) return ''
+    const { n, d } = JSON.parse(raw) as { n: string; d: string }
+    return td.decode(xorStream(fromHex(device), fromHex(n), fromHex(d)))
   }
+  const contents = { apiKey: unseal(secret), server: unseal(localStorage.getItem(OLD_SERVER)) }
+  const keys = derive(password, random(16))
+  seal(keys, contents)
+  OLD_KEYS.forEach((k) => localStorage.removeItem(k))
+  return { keys, contents }
 }
+
+function initialStatus(): Status {
+  if (localStorage.getItem(VAULT) || (localStorage.getItem(OLD_LOCK) && localStorage.getItem(OLD_SECRET))) return 'locked'
+  localStorage.removeItem(OLD_PLAIN) // chave em texto puro de versões antigas: descartada
+  return 'empty'
+}
+
+export type Status = 'empty' | 'locked' | 'unlocked'
 
 export interface Credentials {
+  status: Status
+  /** Chave em uso; vazia enquanto bloqueado. */
   apiKey: string
-  /** Servidor escolhido; vazio = padrão do site. */
+  /** Servidor escolhido; vazio = padrão. */
   server: string
-  setServer: (url: string) => void
-  /** Há uma chave da versão antiga, ainda sem senha de proteção. */
-  needsPassword: boolean
+  /** Cifra a chave com a senha e desbloqueia. */
   save: (key: string, password: string) => void
+  /** Desbloqueia com a senha; false se estiver incorreta. */
+  unlock: (password: string) => boolean
+  /** Confere a senha sem alterar nada. */
   verify: (password: string) => boolean
+  setServer: (url: string) => void
   clear: () => void
 }
 
 export function useCredentials(): Credentials {
-  const [apiKey, setApiKey] = useState(readKey)
-  const [locked, setLocked] = useState(() => localStorage.getItem(LOCK) != null)
-  const [server, setServerState] = useState(readServer)
+  const [status, setStatus] = useState<Status>(initialStatus)
+  const [contents, setContents] = useState<Contents>({ apiKey: '', server: '' })
+  const keys = useRef<Keys | null>(null)
+
+  const apply = (k: Keys, c: Contents) => {
+    keys.current = k
+    setContents(c)
+    setStatus('unlocked')
+  }
+
   return {
-    apiKey,
-    server,
-    setServer: (url) => {
-      if (url) localStorage.setItem(SERVER, seal(url))
-      else localStorage.removeItem(SERVER)
-      setServerState(url)
-    },
-    needsPassword: !!apiKey && !locked,
+    status,
+    apiKey: status === 'unlocked' ? contents.apiKey : '',
+    server: contents.server,
     save: (key, password) => {
-      const salt = random(16)
-      localStorage.setItem(LOCK, JSON.stringify({ s: toHex(salt), h: stretch(password, salt) }))
-      localStorage.setItem(SECRET, seal(key))
-      localStorage.removeItem(LEGACY)
-      setApiKey(key)
-      setLocked(true)
+      const k = derive(password, random(16))
+      const c = { apiKey: key, server: contents.server }
+      seal(k, c)
+      OLD_KEYS.forEach((x) => localStorage.removeItem(x))
+      apply(k, c)
     },
-    verify: (password) => {
-      try {
-        const { s, h } = JSON.parse(localStorage.getItem(LOCK) ?? '') as { s: string; h: string }
-        return stretch(password, fromHex(s)) === h
-      } catch {
-        return false
-      }
+    unlock: (password) => {
+      const opened = open(password)
+      if (!opened) return false
+      apply(opened.keys, opened.contents)
+      return true
+    },
+    verify: (password) => open(password) != null,
+    setServer: (url) => {
+      if (!keys.current) return
+      const c = { ...contents, server: url }
+      seal(keys.current, c)
+      setContents(c)
     },
     clear: () => {
-      ;[SECRET, LOCK, LEGACY, SERVER].forEach((k) => localStorage.removeItem(k))
-      setApiKey('')
-      setServerState('')
-      setLocked(false)
+      ;[VAULT, ...OLD_KEYS].forEach((x) => localStorage.removeItem(x))
+      keys.current = null
+      setContents({ apiKey: '', server: '' })
+      setStatus('empty')
     },
   }
 }

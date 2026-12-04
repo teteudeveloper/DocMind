@@ -5,7 +5,7 @@ import { friendlyError } from '../../shared/lib/errors'
 import type { Credentials } from './credentials'
 import { Alert, Button, Field, Icon } from '../../shared/ui'
 
-type Mode = 'setup' | 'protect' | 'change' | 'server'
+type Mode = 'setup' | 'unlock' | 'change' | 'server'
 
 const SERVER_RE = /^https?:\/\/[a-z0-9.-]+(:\d{1,5})?$/i
 
@@ -36,11 +36,11 @@ function SecretInput({ id, icon, value, onChange, placeholder, autoComplete, aut
   )
 }
 
-const SUBMIT: Record<Mode, string> = { setup: 'Conectar', protect: 'Proteger chave', change: 'Salvar nova chave', server: 'Salvar servidor' }
+const SUBMIT: Record<Mode, string> = { setup: 'Conectar', unlock: 'Desbloquear', change: 'Salvar nova chave', server: 'Salvar servidor' }
 
 /**
- * setup: chave + nova senha · protect: nova senha para uma chave já salva · change: nova chave + senha atual.
- * A chave é testada no servidor antes de ser salva.
+ * setup: chave + nova senha · unlock: senha para abrir a chave salva · change: nova chave + senha atual ·
+ * server: novo servidor + senha atual. A chave e o servidor são testados antes de salvar.
  */
 export default function ConnectionForm({ cred, mode, onDone }: { cred: Credentials; mode: Mode; onDone?: () => void }) {
   const defaultServer = useDefaultServer()
@@ -51,22 +51,34 @@ export default function ConnectionForm({ cred, mode, onDone }: { cred: Credentia
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const needsKey = mode === 'setup' || mode === 'change'
-  const newPassword = mode === 'setup' || mode === 'protect'
+  const newPassword = mode === 'setup'
 
   async function submit(e: { preventDefault: () => void }) {
     e.preventDefault()
     setError(null)
     if (newPassword) {
-      if (pw.length < 6) return setError('A senha precisa ter pelo menos 6 caracteres.')
+      if (pw.length < 8) return setError('A senha precisa ter pelo menos 8 caracteres.')
       if (pw !== pw2) return setError('As senhas não coincidem.')
-    } else if (!cred.verify(pw)) {
+    }
+    setBusy(true)
+    // A verificação da senha leva alguns décimos de segundo: deixa o indicador aparecer antes.
+    await new Promise((r) => setTimeout(r, 30))
+    if (mode === 'unlock') {
+      if (!cred.unlock(pw)) setError('Senha incorreta.')
+      else onDone?.()
+      return setBusy(false)
+    }
+    if (!newPassword && !cred.verify(pw)) {
+      setBusy(false)
       return setError('Senha incorreta.')
     }
     const k = needsKey ? key.trim() : cred.apiKey
     const url = server.trim().replace(/\/+$/, '')
-    if (mode === 'server' && !SERVER_RE.test(url)) return setError('Informe o endereço no formato http://servidor:porta.')
+    if (mode === 'server' && !SERVER_RE.test(url)) {
+      setBusy(false)
+      return setError('Informe o endereço no formato http://servidor:porta.')
+    }
     const target = mode === 'server' ? (url === defaultServer ? '' : url) : cred.server
-    setBusy(true)
     try {
       if (needsKey || mode === 'server') {
         const api = createApi({ apiKey: k, server: target })
@@ -104,9 +116,9 @@ export default function ConnectionForm({ cred, mode, onDone }: { cred: Credentia
           icon="lock-password-line"
           value={pw}
           onChange={setPw}
-          placeholder={newPassword ? 'Crie uma senha com pelo menos 6 caracteres' : 'Digite sua senha de proteção'}
+          placeholder={newPassword ? 'Crie uma senha com pelo menos 8 caracteres' : 'Digite sua senha de proteção'}
           autoComplete={newPassword ? 'new-password' : 'current-password'}
-          autoFocus={mode === 'protect'}
+          autoFocus={mode === 'unlock'}
         />
       </Field>
       {newPassword && (

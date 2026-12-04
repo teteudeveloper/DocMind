@@ -1,0 +1,26 @@
+# Dependencies
+node_modules/
+
+# Build output
+apps/web/dist/
+apps/api/bin/
+*.exe
+*.test
+*.out
+*.tsbuildinfo
+coverage/
+.vite/
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

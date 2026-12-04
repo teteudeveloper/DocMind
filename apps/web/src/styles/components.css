@@ -161,6 +161,7 @@
 
 /* ---------- Welcome / onboarding ---------- */
 .welcome { min-height: 100%; display: grid; place-items: center; padding: 2rem 1rem; }
+.welcome .link-btn { align-self: center; margin-top: 0.75rem; }
 .welcome-card { width: 100%; max-width: 34rem; }
 .welcome-hero { text-align: center; padding: 2rem 1.5rem 1rem; }
 .welcome-hero .brand-mark { width: 3.5rem; height: 3.5rem; font-size: 1.75rem; margin: 0 auto 1rem; color: #fff; border-radius: var(--r-lg); }

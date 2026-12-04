@@ -14,7 +14,7 @@ type Config struct {
 	// APIURL é o servidor Vlade-RAG padrão (VRAG_API_URL).
 	APIURL *url.URL
 	// AllowedServers restringe os servidores que o navegador pode escolher
-	// (VRAG_ALLOWED_SERVERS, separados por vírgula). Vazio aceita qualquer http(s)://host:porta.
+	// (VRAG_ALLOWED_SERVERS, separados por vírgula). Vazio: só o servidor padrão.
 	AllowedServers []string
 }
 

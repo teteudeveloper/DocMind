@@ -37,7 +37,7 @@ export default function App() {
   }, [loaded, kb, kbs, setKbSlug])
 
 
-  if (!apiKey || cred.needsPassword) return <WelcomePage cred={cred} onDone={() => toast('success', 'Conectado ao servidor.')} />
+  if (cred.status !== 'unlocked') return <WelcomePage cred={cred} onDone={() => toast('success', 'Conectado ao servidor.')} />
 
   const go = (s: Section) => {
     setSection(s)

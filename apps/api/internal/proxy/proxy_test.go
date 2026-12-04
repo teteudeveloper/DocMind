@@ -58,12 +58,25 @@ func TestForwardsToDefaultWithoutPrefix(t *testing.T) {
 
 func TestRoutesByHeaderAndStripsIt(t *testing.T) {
 	def, other := upstream(t, "default"), upstream(t, "other")
-	w := do(newProxy(t, def.URL), "/api/health/live", map[string]string{HeaderServer: other.URL})
+	w := do(newProxy(t, def.URL, other.URL), "/api/health/live", map[string]string{HeaderServer: other.URL})
 	if w.Header().Get("X-Upstream") != "other" {
 		t.Fatalf("foi para %q", w.Header().Get("X-Upstream"))
 	}
 	if w.Header().Get("X-Seen-Server") != "" {
 		t.Fatal("o cabeçalho X-Vrag-Server não deveria chegar à API")
+	}
+}
+
+func TestRejectsOtherServersWithoutAllowList(t *testing.T) {
+	def, other := upstream(t, "default"), upstream(t, "other")
+	h := newProxy(t, def.URL)
+	for _, s := range []string{other.URL, "http://169.254.169.254", "http://127.0.0.1:22"} {
+		if w := do(h, "/api/x", map[string]string{HeaderServer: s}); w.Code != http.StatusBadRequest {
+			t.Fatalf("%s sem lista de permitidos: status %d", s, w.Code)
+		}
+	}
+	if w := do(h, "/api/x", map[string]string{HeaderServer: def.URL}); w.Code != 200 {
+		t.Fatalf("o servidor padrão sempre é permitido: status %d", w.Code)
 	}
 }
 

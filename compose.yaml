@@ -1,0 +1,14 @@
+services:
+  api:
+    build: ./apps/api
+    env_file: .env
+    environment:
+      DOCMIND_ADDR: ":8080"
+    restart: unless-stopped
+
+  web:
+    build: ./apps/web
+    depends_on: [api]
+    ports:
+      - "${WEB_PORT:-8080}:80"
+    restart: unless-stopped

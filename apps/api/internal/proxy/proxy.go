@@ -75,7 +75,8 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	p.rp.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, target)))
 }
 
-// target escolhe o destino: o padrão, ou o servidor pedido se for um endereço válido e permitido.
+// target escolhe o destino: o padrão, ou o servidor pedido se estiver na lista de permitidos.
+// Sem lista, nenhum outro servidor é aceito: evita que o proxy alcance hosts arbitrários (SSRF).
 func (p *Proxy) target(requested string) (*url.URL, bool) {
 	if requested == "" {
 		return p.def, true
@@ -87,7 +88,7 @@ func (p *Proxy) target(requested string) (*url.URL, bool) {
 	if u.String() == p.def.String() {
 		return p.def, true
 	}
-	if len(p.allowed) > 0 && !slices.Contains(p.allowed, u.String()) {
+	if !slices.Contains(p.allowed, u.String()) {
 		return nil, false
 	}
 	return u, true

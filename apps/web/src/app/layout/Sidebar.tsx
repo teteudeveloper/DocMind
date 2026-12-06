@@ -24,9 +24,11 @@ interface Props {
   onSelectKb: (slug: string) => void
   onSection: (s: Section) => void
   onCreateKb: () => void
+  onRenameKb: () => void
+  onDeleteKb: () => void
 }
 
-function FolderSwitcher({ kbs, kb, collapsed, onSelectKb, onCreateKb }: Pick<Props, 'kbs' | 'kb' | 'collapsed' | 'onSelectKb' | 'onCreateKb'>) {
+function FolderSwitcher({ kbs, kb, collapsed, onSelectKb, onCreateKb, onRenameKb, onDeleteKb }: Pick<Props, 'kbs' | 'kb' | 'collapsed' | 'onSelectKb' | 'onCreateKb' | 'onRenameKb' | 'onDeleteKb'>) {
   const [open, setOpen] = useState(false)
   const close = useCallback(() => setOpen(false), [])
   const ref = useDismiss(open, close)
@@ -76,14 +78,40 @@ function FolderSwitcher({ kbs, kb, collapsed, onSelectKb, onCreateKb }: Pick<Pro
             <Icon name="folder-add-line" />
             Criar nova pasta
           </button>
+          {kb && (
+            <>
+              <div className="menu-sep" />
+              <button
+                className="menu-item"
+                role="menuitem"
+                onClick={() => {
+                  close()
+                  onRenameKb()
+                }}
+              >
+                <Icon name="pencil-line" />
+                <span className="truncate grow">Renomear “{kb.name}”</span>
+              </button>
+              <button
+                className="menu-item danger"
+                role="menuitem"
+                onClick={() => {
+                  close()
+                  onDeleteKb()
+                }}
+              >
+                <Icon name="delete-bin-6-line" />
+                <span className="truncate grow">Excluir “{kb.name}”</span>
+              </button>
+            </>
+          )}
         </div>
       )}
     </div>
   )
 }
 
-export default function Sidebar({ kbs, kb, section, status, collapsed, onToggleCollapse, onSelectKb, onSection, onCreateKb }: Props) {
-  const statusText = status === 'ok' ? 'Conectado ao servidor' : status === 'err' ? 'Sem conexão com o servidor' : 'Não configurado'
+export default function Sidebar({ kbs, kb, section, status, collapsed, onToggleCollapse, onSelectKb, onSection, onCreateKb, onRenameKb, onDeleteKb }: Props) {
   return (
     <aside className="sidebar" aria-label="Menu principal">
       <div className="brand">
@@ -106,7 +134,7 @@ export default function Sidebar({ kbs, kb, section, status, collapsed, onToggleC
         {status === 'ok' && (
           <div>
             <div className="side-label">Pasta</div>
-            <FolderSwitcher kbs={kbs} kb={kb} collapsed={collapsed} onSelectKb={onSelectKb} onCreateKb={onCreateKb} />
+            <FolderSwitcher kbs={kbs} kb={kb} collapsed={collapsed} onSelectKb={onSelectKb} onCreateKb={onCreateKb} onRenameKb={onRenameKb} onDeleteKb={onDeleteKb} />
           </div>
         )}
         <nav className="nav" aria-label="Seções">
@@ -129,11 +157,6 @@ export default function Sidebar({ kbs, kb, section, status, collapsed, onToggleC
         {status === 'ok' && kb && (section === 'chat' || section === 'search') && (
           <HistoryList key={`${kb.slug}-${section}`} slug={kb.slug} kind={section} onPick={() => onSection(section)} />
         )}
-      </div>
-
-      <div className="sidebar-foot" role="status" title={collapsed ? statusText : undefined}>
-        <span className={`status-dot ${status === 'idle' ? '' : status}`} />
-        <span className="foot-text">{statusText}</span>
       </div>
     </aside>
   )

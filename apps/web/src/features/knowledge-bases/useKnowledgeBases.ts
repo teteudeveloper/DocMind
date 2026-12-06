@@ -3,7 +3,7 @@ import type { Api } from '../../shared/api/client'
 import { friendlyError } from '../../shared/lib/errors'
 import type { KnowledgeBase } from '../../shared/api/types'
 
-export const KB_CHANGED = 'vrag:kb-changed'
+export const KB_CHANGED = 'docmind:kb-changed'
 export const notifyKbChanged = () => window.dispatchEvent(new Event(KB_CHANGED))
 
 export function useKnowledgeBases(api: Api, enabled: boolean) {

@@ -6,6 +6,8 @@ import { useKnowledgeBases } from '../features/knowledge-bases/useKnowledgeBases
 import Sidebar, { SECTIONS, type Section } from './layout/Sidebar'
 import Topbar from './layout/Topbar'
 import CreateKnowledgeBaseModal, { CreateFolderForm } from '../features/knowledge-bases/CreateKnowledgeBaseModal'
+import { DeleteFolderModal, RenameFolderModal } from '../features/knowledge-bases/FolderModals'
+import { forgetFolder } from '../shared/lib/localStore'
 import { Button, Card, EmptyState } from '../shared/ui'
 import { useToast } from '../shared/ui/Toast'
 import WelcomePage from '../features/auth/WelcomePage'
@@ -21,13 +23,14 @@ export default function App() {
   const toast = useToast()
   const cred = useCredentials()
   const apiKey = cred.apiKey
-  const [kbSlug, setKbSlug] = useStored<string | null>('vrag.kb', null)
-  const [section, setSection] = useStored<Section>('vrag.section', 'chat')
+  const [kbSlug, setKbSlug] = useStored<string | null>('docmind.kb', null)
+  const [section, setSection] = useStored<Section>('docmind.section', 'chat')
   const [creating, setCreating] = useState(false)
+  const [folderAction, setFolderAction] = useState<'rename' | 'delete' | null>(null)
   const [navOpen, setNavOpen] = useState(false)
-  const [collapsed, setCollapsed] = useStored('vrag.sidebarCollapsed', false)
+  const [collapsed, setCollapsed] = useStored('docmind.sidebarCollapsed', false)
 
-  const api = useMemo(() => createApi({ apiKey, server: cred.server }), [apiKey, cred.server])
+  const api = useMemo(() => createApi({ apiKey }), [apiKey])
   const { kbs, loaded, error, reload } = useKnowledgeBases(api, !!apiKey)
   const kb = kbs.find((k) => k.slug === kbSlug) ?? null
 
@@ -49,6 +52,18 @@ export default function App() {
     setKbSlug(created.slug)
     setSection('docs')
     toast('success', `Pasta “${created.name}” criada. Agora envie seus documentos.`)
+  }
+  const onRenamed = async (renamed: KnowledgeBase) => {
+    setFolderAction(null)
+    await reload()
+    toast('success', `Pasta renomeada para “${renamed.name}”.`)
+  }
+  const onDeleted = async (deleted: KnowledgeBase) => {
+    setFolderAction(null)
+    forgetFolder(deleted.slug)
+    setKbSlug(kbs.find((k) => k.slug !== deleted.slug)?.slug ?? null)
+    await reload()
+    toast('success', `Pasta “${deleted.name}” excluída.`)
   }
 
   const current = SECTIONS.find((s) => s.id === section) ?? SECTIONS[0]
@@ -119,6 +134,8 @@ export default function App() {
         }}
         onSection={go}
         onCreateKb={() => setCreating(true)}
+        onRenameKb={() => setFolderAction('rename')}
+        onDeleteKb={() => setFolderAction('delete')}
       />
       <div className="scrim" onClick={() => setNavOpen(false)} />
       <div className="main">
@@ -128,6 +145,8 @@ export default function App() {
         </main>
       </div>
       {creating && <CreateKnowledgeBaseModal api={api} onClose={() => setCreating(false)} onCreated={onCreated} />}
+      {kb && folderAction === 'rename' && <RenameFolderModal api={api} kb={kb} onClose={() => setFolderAction(null)} onRenamed={onRenamed} />}
+      {kb && folderAction === 'delete' && <DeleteFolderModal api={api} kb={kb} onClose={() => setFolderAction(null)} onDeleted={() => onDeleted(kb)} />}
     </div>
   )
 }

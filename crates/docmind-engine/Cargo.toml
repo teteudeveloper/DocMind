@@ -1,0 +1,16 @@
+[package]
+name = "docmind_engine"
+version = "0.1.0"
+description = "Native text engine for DocMind (normalization, tokens, chunking, hashing, RRF)"
+readme = "README.md"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+name = "docmind_engine"
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+sha2 = "0.10"
+unicode-normalization = "0.1"

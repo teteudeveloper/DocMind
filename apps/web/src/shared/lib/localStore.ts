@@ -41,3 +41,14 @@ export function useKey<T>(key: string, fallback: T): T {
   )
   return useSyncExternalStore(subscribe, () => load(key, fallback))
 }
+
+/** Prefixo das chaves deste app no localStorage. */
+export const STORAGE_PREFIX = 'docmind.'
+
+/** Dados guardados por pasta neste navegador (lista de envios, conversas, buscas e nomes). */
+const FOLDER_KEYS = ['docs', 'docNames', 'chats', 'chatActive', 'searches', 'searchActive']
+
+/** Apaga deste navegador o que pertencia a uma pasta excluída no servidor. */
+export function forgetFolder(slug: string) {
+  for (const k of FOLDER_KEYS) localStorage.removeItem(`${STORAGE_PREFIX}${k}.${slug}`)
+}

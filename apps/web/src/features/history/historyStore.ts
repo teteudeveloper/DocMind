@@ -50,10 +50,10 @@ export function titleOf(text: string) {
 
 // A versão anterior guardava uma única conversa por pasta: vira o primeiro item do histórico.
 function migrate(slug: string) {
-  const key = `vrag.chats.${slug}`
+  const key = `docmind.chats.${slug}`
   if (localStorage.getItem(key) != null) return
   try {
-    const old = JSON.parse(localStorage.getItem(`vrag.chat.${slug}`) || '[]') as ChatMessage[]
+    const old = JSON.parse(localStorage.getItem(`docmind.chat.${slug}`) || '[]') as ChatMessage[]
     if (!old.length) return
     const first = old.find((m) => m.role === 'user')?.text ?? ''
     const list: Conversation[] = [{ id: newId(), title: titleOf(first), updatedAt: Date.now(), messages: old }]
@@ -64,8 +64,8 @@ function migrate(slug: string) {
 }
 
 export function useChats(slug: string) {
-  const key = `vrag.chats.${slug}`
-  const activeKey = `vrag.chatActive.${slug}`
+  const key = `docmind.chats.${slug}`
+  const activeKey = `docmind.chatActive.${slug}`
   migrate(slug)
   const list = useKey<Conversation[]>(key, NONE)
   const activeId = useKey<string | null>(activeKey, null)
@@ -105,8 +105,8 @@ export function useChats(slug: string) {
 }
 
 export function useSearches(slug: string) {
-  const key = `vrag.searches.${slug}`
-  const activeKey = `vrag.searchActive.${slug}`
+  const key = `docmind.searches.${slug}`
+  const activeKey = `docmind.searchActive.${slug}`
   const list = useKey<SavedSearch[]>(key, NONE)
   const activeId = useKey<string | null>(activeKey, null)
   const active = list.find((s) => s.id === activeId) ?? null

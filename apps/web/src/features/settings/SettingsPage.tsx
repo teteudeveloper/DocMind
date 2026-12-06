@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { Api } from '../../shared/api/client'
-import { useDefaultServer } from '../../shared/hooks/useDefaultServer'
 import { formatBytes } from '../../shared/lib/format'
 import { friendlyError } from '../../shared/lib/errors'
+import { STORAGE_PREFIX } from '../../shared/lib/localStore'
 import type { KnowledgeBase, Usage } from '../../shared/api/types'
 import type { Preferences, TextSize } from '../../shared/hooks/useTheme'
 import ConnectionForm from '../auth/ConnectionForm'
@@ -35,7 +35,7 @@ interface Props {
   onDisconnect: () => void
 }
 
-type Secret = 'server' | 'key'
+type Secret = 'key'
 
 function SecretRow({ icon, label, value, shown, onToggle, onEdit }: { icon: string; label: string; value: string; shown: boolean; onToggle: () => void; onEdit: () => void }) {
   return (
@@ -60,8 +60,7 @@ export default function SettingsPage({ api, prefs, cred, onDisconnect }: Props) 
   const apiKey = cred.apiKey
   // Senha confirmada vale enquanto a página estiver aberta; nada disso é salvo.
   const [unlocked, setUnlocked] = useState(false)
-  const defaultServer = useDefaultServer()
-  const [shown, setShown] = useState<Record<Secret, boolean>>({ server: false, key: false })
+  const [shown, setShown] = useState<Record<Secret, boolean>>({ key: false })
   const [asking, setAsking] = useState<Secret | null>(null)
   const [pw, setPw] = useState('')
   const [pwError, setPwError] = useState<string | null>(null)
@@ -121,7 +120,6 @@ export default function SettingsPage({ api, prefs, cred, onDisconnect }: Props) 
             <Button size="sm" variant="danger-ghost" icon="logout-box-r-line" onClick={onDisconnect}>Desconectar</Button>
           </CardHead>
           <div className="secret-list">
-            <SecretRow icon="server-line" label="Servidor" value={cred.server || defaultServer} shown={shown.server} onToggle={() => toggle('server')} onEdit={() => setChanging('server')} />
             <SecretRow icon="key-2-line" label="Chave de acesso" value={apiKey} shown={shown.key} onToggle={() => toggle('key')} onEdit={() => setChanging('key')} />
           </div>
         </Card>
@@ -153,7 +151,7 @@ export default function SettingsPage({ api, prefs, cred, onDisconnect }: Props) 
             icon="eraser-line"
             onClick={() => {
               if (!window.confirm('Apagar todos os dados salvos neste navegador? Você precisará informar a chave de acesso de novo.')) return
-              Object.keys(localStorage).filter((k) => k.startsWith('vrag.') && k !== 'vrag.theme' && k !== 'vrag.textSize').forEach((k) => localStorage.removeItem(k))
+              Object.keys(localStorage).filter((k) => k.startsWith(STORAGE_PREFIX) && k !== `${STORAGE_PREFIX}theme` && k !== `${STORAGE_PREFIX}textSize`).forEach((k) => localStorage.removeItem(k))
               window.location.reload()
             }}
           >
@@ -178,14 +176,14 @@ export default function SettingsPage({ api, prefs, cred, onDisconnect }: Props) 
       )}
 
       {changing && (
-        <Modal title={changing === 'key' ? 'Editar chave de acesso' : 'Editar servidor'} icon={changing === 'key' ? 'key-2-line' : 'server-line'} onClose={() => setChanging(null)}>
+        <Modal title="Editar chave de acesso" icon="key-2-line" onClose={() => setChanging(null)}>
           <ConnectionForm
             cred={cred}
-            mode={changing === 'key' ? 'change' : 'server'}
+            mode="change"
             onDone={() => {
               setChanging(null)
-              setShown({ server: false, key: false })
-              toast('success', changing === 'key' ? 'Chave de acesso atualizada.' : 'Servidor atualizado.')
+              setShown({ key: false })
+              toast('success', 'Chave de acesso atualizada.')
             }}
           />
         </Modal>

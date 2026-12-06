@@ -1,4 +1,4 @@
-// Espelha packages/python/vlade_rag/api/schemas.py do Vlade-RAG.
+// Espelha os formatos JSON da API REST v1 (apps/api/internal/transport/httpapi/schemas.go).
 export interface KnowledgeBase {
   id: string
   slug: string
@@ -60,6 +60,13 @@ export interface DeletionOut {
   executed: boolean
   document_id: string
   will_delete: Record<string, number>
+}
+
+/** Prévia (ou resultado) da exclusão de uma pasta: documentos, versões, trechos e vetores. */
+export interface KnowledgeBaseDeletionOut {
+  executed: boolean
+  knowledge_base_id: string
+  will_delete: { documents: number; versions: number; chunks: number; embeddings: number }
 }
 
 export interface SearchHit {

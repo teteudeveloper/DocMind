@@ -1,28 +1,13 @@
 import type {
   AnswerOut, Citation, DeletionOut, DocumentOut, IngestOut, Job,
-  KnowledgeBase, SearchOut, Usage,
+  KnowledgeBase, KnowledgeBaseDeletionOut, SearchOut, Usage,
 } from './types'
 
-/** Todas as chamadas passam pelo backend Go, que repassa /api para a Vlade-RAG. */
+/** A API do DocMind (Go) responde na mesma origem, em /api. */
 const API_BASE = '/api'
-
-/** Cabeçalho que escolhe outro servidor da API (vazio = padrão do backend). */
-const SERVER_HEADER = 'X-Vrag-Server'
-
-/** Servidor padrão configurado no backend (VRAG_API_URL). */
-let defaultServer: Promise<string> | null = null
-export function getDefaultServer(): Promise<string> {
-  defaultServer ??= fetch('/bff/config')
-    .then((r) => (r.ok ? r.json() : { apiUrl: '' }))
-    .then((c: { apiUrl?: string }) => c.apiUrl ?? '')
-    .catch(() => '')
-  return defaultServer
-}
 
 export interface ApiConfig {
   apiKey: string
-  /** Servidor da API escolhido em Configurações; vazio usa o padrão. */
-  server?: string
 }
 
 /** Erro no formato RFC 9457 devolvido pela API. */
@@ -50,7 +35,6 @@ export function createApi(cfg: ApiConfig) {
   function headersFor(init: RequestInit): Headers {
     const headers = new Headers(init.headers)
     if (cfg.apiKey) headers.set('Authorization', `Bearer ${cfg.apiKey}`)
-    if (cfg.server) headers.set(SERVER_HEADER, cfg.server)
     if (init.body && !(init.body instanceof FormData)) headers.set('Content-Type', 'application/json')
     return headers
   }
@@ -74,6 +58,10 @@ export function createApi(cfg: ApiConfig) {
         method: 'POST',
         body: JSON.stringify(config ? { slug, name, config } : { slug, name }),
       }),
+    renameKb: (slug: string, name: string) =>
+      request<KnowledgeBase>(kb(slug), { method: 'PATCH', body: JSON.stringify({ name }) }),
+    deleteKb: (slug: string, confirm: boolean) =>
+      request<KnowledgeBaseDeletionOut>(`${kb(slug)}?confirm=${confirm}`, { method: 'DELETE' }),
 
     upload: (slug: string, file: File, opts: { title?: string; externalId?: string; metadata?: string }) => {
       const fd = new FormData()
@@ -87,6 +75,8 @@ export function createApi(cfg: ApiConfig) {
       request<DocumentOut[]>(`${kb(slug)}/documents?limit=${limit}&offset=${offset}`),
     getDocument: (slug: string, id: string, includeText = false) =>
       request<DocumentOut>(`${kb(slug)}/documents/${id}?include_text=${includeText}`),
+    renameDocument: (slug: string, id: string, title: string) =>
+      request<DocumentOut>(`${kb(slug)}/documents/${id}`, { method: 'PATCH', body: JSON.stringify({ title }) }),
     deleteDocument: (slug: string, id: string, confirm: boolean) =>
       request<DeletionOut>(`${kb(slug)}/documents/${id}?confirm=${confirm}`, { method: 'DELETE' }),
     getJob: (id: string) => request<Job>(`/v1/jobs/${id}`),

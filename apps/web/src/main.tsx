@@ -17,10 +17,10 @@ function applySavedPreferences() {
       return null
     }
   }
-  let theme = read('vrag.theme') ?? 'system'
+  let theme = read('docmind.theme') ?? 'system'
   if (theme === 'system') theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
   document.documentElement.dataset.theme = theme
-  document.documentElement.dataset.text = read('vrag.textSize') ?? 'md'
+  document.documentElement.dataset.text = read('docmind.textSize') ?? 'md'
 }
 applySavedPreferences()
 

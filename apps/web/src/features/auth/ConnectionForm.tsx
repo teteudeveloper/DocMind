@@ -1,13 +1,10 @@
 import { useState } from 'react'
 import { createApi } from '../../shared/api/client'
-import { useDefaultServer } from '../../shared/hooks/useDefaultServer'
 import { friendlyError } from '../../shared/lib/errors'
 import type { Credentials } from './credentials'
 import { Alert, Button, Field, Icon } from '../../shared/ui'
 
-type Mode = 'setup' | 'unlock' | 'change' | 'server'
-
-const SERVER_RE = /^https?:\/\/[a-z0-9.-]+(:\d{1,5})?$/i
+type Mode = 'setup' | 'unlock' | 'change'
 
 function SecretInput({ id, icon, value, onChange, placeholder, autoComplete, autoFocus }: {
   id: string; icon: string; value: string; onChange: (v: string) => void; placeholder: string; autoComplete: string; autoFocus?: boolean
@@ -36,16 +33,14 @@ function SecretInput({ id, icon, value, onChange, placeholder, autoComplete, aut
   )
 }
 
-const SUBMIT: Record<Mode, string> = { setup: 'Conectar', unlock: 'Desbloquear', change: 'Salvar nova chave', server: 'Salvar servidor' }
+const SUBMIT: Record<Mode, string> = { setup: 'Conectar', unlock: 'Desbloquear', change: 'Salvar nova chave' }
 
 /**
- * setup: chave + nova senha · unlock: senha para abrir a chave salva · change: nova chave + senha atual ·
- * server: novo servidor + senha atual. A chave e o servidor são testados antes de salvar.
+ * setup: chave + nova senha · unlock: senha para abrir a chave salva · change: nova chave + senha atual.
+ * A chave é testada antes de salvar.
  */
 export default function ConnectionForm({ cred, mode, onDone }: { cred: Credentials; mode: Mode; onDone?: () => void }) {
-  const defaultServer = useDefaultServer()
   const [key, setKey] = useState('')
-  const [server, setServer] = useState('') // vazio: o endereço atual só aparece com a senha
   const [pw, setPw] = useState('')
   const [pw2, setPw2] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -72,21 +67,12 @@ export default function ConnectionForm({ cred, mode, onDone }: { cred: Credentia
       setBusy(false)
       return setError('Senha incorreta.')
     }
-    const k = needsKey ? key.trim() : cred.apiKey
-    const url = server.trim().replace(/\/+$/, '')
-    if (mode === 'server' && !SERVER_RE.test(url)) {
-      setBusy(false)
-      return setError('Informe o endereço no formato http://servidor:porta.')
-    }
-    const target = mode === 'server' ? (url === defaultServer ? '' : url) : cred.server
+    const k = key.trim()
     try {
-      if (needsKey || mode === 'server') {
-        const api = createApi({ apiKey: k, server: target })
-        await api.health()
-        await api.listKbs()
-      }
-      if (mode === 'server') cred.setServer(target)
-      else cred.save(k, pw)
+      const api = createApi({ apiKey: k })
+      await api.health()
+      await api.listKbs()
+      cred.save(k, pw)
       onDone?.()
     } catch (err) {
       setError(friendlyError(err))
@@ -97,14 +83,6 @@ export default function ConnectionForm({ cred, mode, onDone }: { cred: Credentia
 
   return (
     <form className="col" onSubmit={submit}>
-      {mode === 'server' && (
-        <Field label="Endereço do servidor" htmlFor="server-url">
-          <div className="input-icon">
-            <Icon name="server-line" />
-            <input id="server-url" className="input input-lg" value={server} onChange={(e) => setServer(e.target.value)} placeholder="http://servidor:porta" autoComplete="off" spellCheck={false} autoFocus required />
-          </div>
-        </Field>
-      )}
       {needsKey && (
         <Field label={mode === 'change' ? 'Nova chave de acesso' : 'Chave de acesso'} htmlFor="api-key">
           <SecretInput id="api-key" icon="key-2-line" value={key} onChange={setKey} placeholder="Insira a chave fornecida pelo administrador" autoComplete="off" autoFocus />

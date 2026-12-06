@@ -8,8 +8,8 @@ const media = () => window.matchMedia('(prefers-color-scheme: dark)')
 
 /** Tema (claro, escuro ou do sistema, como no Cereus) e tamanho do texto. */
 export function usePreferences() {
-  const [mode, setMode] = useStored<ThemeMode>('vrag.theme', 'system')
-  const [textSize, setTextSize] = useStored<TextSize>('vrag.textSize', 'md')
+  const [mode, setMode] = useStored<ThemeMode>('docmind.theme', 'system')
+  const [textSize, setTextSize] = useStored<TextSize>('docmind.textSize', 'md')
   const [systemDark, setSystemDark] = useState(() => media().matches)
 
   useEffect(() => {

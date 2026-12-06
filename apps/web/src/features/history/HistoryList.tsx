@@ -55,6 +55,7 @@ export default function HistoryList({ slug, kind, onPick }: { slug: string; kind
           {g.items.map((it) =>
             editing === it.id ? (
               <input
+                name="title"
                 key={it.id}
                 className="history-edit"
                 aria-label={isChat ? 'Novo nome da conversa' : 'Novo nome da busca'}

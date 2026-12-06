@@ -2,8 +2,10 @@
 node_modules/
 
 # Build output
+target/
+apps/server/data/
 apps/web/dist/
-apps/api/bin/
+apps/server/bin/
 *.exe
 *.test
 *.out

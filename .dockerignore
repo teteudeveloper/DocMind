@@ -1,0 +1,9 @@
+.git
+**/node_modules
+target
+apps/web/dist
+apps/server/bin
+**/*.test
+.env
+.env.*
+!.env.example

@@ -1,10 +1,74 @@
+# DocMind completo: PostgreSQL (pgvector), migrações, API, worker e frontend.
+# Valkey é opcional: docker compose --profile cache up -d (e defina DOCMIND_CACHE_URL).
+
+x-docmind: &docmind
+  build:
+    context: .
+    dockerfile: apps/server/Dockerfile
+    target: ${DOCMIND_IMAGE_TARGET:-runtime}
+  image: docmind:local
+  env_file:
+    - path: .env
+      required: false
+  environment: &docmind-env
+    DOCMIND_STORAGE_BACKEND: postgres
+    DOCMIND_API_KEY_PEPPER: ${DOCMIND_API_KEY_PEPPER:?defina DOCMIND_API_KEY_PEPPER no .env}
+    DOCMIND_DEFAULT_KB_CONFIG: ${DOCMIND_DEFAULT_KB_CONFIG:-}
+    DOCMIND_DATABASE_URL: postgres://docmind_app:${DOCMIND_APP_DB_PASSWORD:?defina DOCMIND_APP_DB_PASSWORD no .env}@postgres:5432/docmind?sslmode=disable
+    DOCMIND_OBJECT_STORAGE_BACKEND: filesystem
+    DOCMIND_OBJECT_STORAGE_PATH: /data/objects
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+  volumes:
+    - objects:/data/objects
+  restart: unless-stopped
+
 services:
-  api:
-    build: ./apps/api
-    env_file: .env
+  postgres:
+    image: pgvector/pgvector:pg17
     environment:
-      DOCMIND_ADDR: ":8080"
+      POSTGRES_DB: docmind
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./deploy/postgres/initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d docmind"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
     restart: unless-stopped
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    profiles: [cache]
+    restart: unless-stopped
+
+  migrate:
+    <<: *docmind
+    command: ["db", "upgrade"]
+    environment:
+      <<: *docmind-env
+      DOCMIND_DATABASE_OWNER_URL: postgres://postgres:${POSTGRES_PASSWORD}@postgres:5432/docmind?sslmode=disable
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    <<: *docmind
+    command: ["serve", "--addr", ":8080"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  worker:
+    <<: *docmind
+    command: ["worker"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
 
   web:
     build: ./apps/web
@@ -12,3 +76,7 @@ services:
     ports:
       - "${WEB_PORT:-8080}:80"
     restart: unless-stopped
+
+volumes:
+  pgdata:
+  objects:

@@ -18,6 +18,16 @@ export default function Topbar({ title, folder, prefs, onMenu }: { title: string
         <b aria-current="page">{title}</b>
       </nav>
       <div className="topbar-actions">
+        <a
+          className="icon-btn"
+          href="https://github.com/teteudeveloper/DocMind"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Código do DocMind no GitHub (abre em nova aba)"
+          title="Ver no GitHub"
+        >
+          <Icon name="github-fill" />
+        </a>
         <ThemeMenu mode={prefs.mode} onChange={prefs.setMode} />
       </div>
     </header>
